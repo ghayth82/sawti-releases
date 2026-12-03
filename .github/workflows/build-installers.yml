@@ -220,6 +220,12 @@ jobs:
           TABLE
           } | sed 's/^          //' > notes.md
           cat notes.md
+      - name: Write checksums.txt
+        # Sawti 1.18.0 and later check the installer against this file before installing an update.
+        run: |
+          cd out
+          sha256sum * > checksums.txt
+          cat checksums.txt
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.v.outputs.version }}
