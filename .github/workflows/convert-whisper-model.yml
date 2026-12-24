@@ -1,0 +1,37 @@
+name: Convert a Whisper fine-tune to transcribe.cpp GGUF
+
+# Converts a Hugging Face Whisper fine-tune into the GGUF format Sayrika's
+# engine (transcribe.cpp) reads, quantizes it, and uploads it to the
+# GhaythMahadin Hugging Face account. Run by hand only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Hugging Face repo of the fine-tune
+        required: true
+        default: oddadmix/whisper-small-arabic-dialectal-v2
+      target:
+        description: Hugging Face repo to create in the account
+        required: true
+        default: GhaythMahadin/whisper-small-arabic-dialectal-v2-gguf
+      explore:
+        description: Only print the converter docs (true/false)
+        required: true
+        default: "true"
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: transcribe.cpp source
+        run: git clone --depth 1 https://github.com/handy-computer/transcribe.cpp tc
+      - name: Converter docs
+        run: |
+          cd tc
+          ls scripts tools || true
+          sed -n '1,200p' docs/models/whisper-small.md || true
+          ls docs/porting/families || true
+          sed -n '1,120p' docs/porting/families/whisper.md || true
+          grep -rl -i whisper scripts | head -20 || true
