@@ -59,6 +59,15 @@ jobs:
         run: |
           set -o pipefail
           cd tc
+          # The converter only knows stock variant names; register this one.
+          python3 - <<'PY'
+          p = "scripts/convert-whisper.py"
+          s = open(p, encoding="utf-8").read()
+          key = '"${{ inputs.slug }}"'
+          if key not in s:
+              s = s.replace('VARIANT_DISPLAY_NAMES: dict[str, str] = {', 'VARIANT_DISPLAY_NAMES: dict[str, str] = {\n    ' + key + ': "Whisper Small Arabic Dialectal v2",', 1)
+              open(p, "w", encoding="utf-8").write(s)
+          PY
           mkdir -p "$TRANSCRIBE_MODELS_DIR"
           uv run --project scripts/envs/whisper scripts/convert-whisper.py ../src-model --repo-id "${{ inputs.source }}" 2>&1 | tail -40
           find "$TRANSCRIBE_MODELS_DIR" .. -maxdepth 4 -name '*.gguf' -newer ../src-model -print 2>/dev/null | head
