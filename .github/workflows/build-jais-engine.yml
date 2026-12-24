@@ -44,6 +44,11 @@ jobs:
           git checkout "$COMMIT"
           curl -fsSL -o jais.patch "$PATCH_URL" || curl -fsSL -o jais.patch "$PATCH_FALLBACK"
           git apply jais.patch
+          # The web UI is not used (Sayrika calls the API only), and its
+          # prebuilt assets are not downloadable: a placeholder page lets the
+          # embed step run.
+          mkdir -p tools/ui/dist
+          echo '<!doctype html><title>llama-server</title>' > tools/ui/dist/index.html
       - name: Build (Vulkan, any GPU vendor; CPU fallback inside)
         shell: bash
         run: |
@@ -77,6 +82,11 @@ jobs:
           git checkout "$COMMIT"
           curl -fsSL -o jais.patch "$PATCH_URL" || curl -fsSL -o jais.patch "$PATCH_FALLBACK"
           git apply jais.patch
+          # The web UI is not used (Sayrika calls the API only), and its
+          # prebuilt assets are not downloadable: a placeholder page lets the
+          # embed step run.
+          mkdir -p tools/ui/dist
+          echo '<!doctype html><title>llama-server</title>' > tools/ui/dist/index.html
       # Universal (arm64 + x86_64), so the helper tools built during the
       # build can run on the Intel runner; Sayrika uses it on Apple Silicon.
       - name: Build (Metal, universal)
