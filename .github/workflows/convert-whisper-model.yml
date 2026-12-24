@@ -15,34 +15,72 @@ on:
         description: Hugging Face repo to create in the account
         required: true
         default: GhaythMahadin/whisper-small-arabic-dialectal-v2-gguf
-      explore:
-        description: Only print the converter docs (true/false)
+      slug:
+        description: File name stem
         required: true
-        default: "true"
+        default: whisper-small-arabic-dialectal-v2
 
 jobs:
   convert:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
+    env:
+      TRANSCRIBE_MODELS_DIR: ${{ github.workspace }}/models
     steps:
+      - uses: astral-sh/setup-uv@v6
       - name: transcribe.cpp source
         run: git clone --depth 1 https://github.com/handy-computer/transcribe.cpp tc
-      - name: Converter docs
+      - name: Build the quantizer
         run: |
           cd tc
-          ls scripts tools || true
-          sed -n '1,200p' docs/models/whisper-small.md || true
-          ls docs/porting/families || true
-          sed -n '1,120p' docs/porting/families/whisper.md || true
-          grep -rl -i whisper scripts | head -20 || true
-          ls scripts/envs || true
-          sed -n '1,120p' scripts/convert-whisper.py
-          sed -n '1,60p' scripts/quantize-all.py || true
-      - uses: astral-sh/setup-uv@v6
-      - name: Converter help
+          cmake -B build -DTRANSCRIBE_BUILD_TOOLS=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j 4 --target transcribe-quantize
+      - name: Download the fine-tune
+        run: |
+          pip install --quiet huggingface_hub
+          python3 -c "from huggingface_hub import snapshot_download as s; print(s('${{ inputs.source }}', local_dir='src-model'))"
+          ls -la src-model
+      - name: Convert (F16 reference)
         run: |
           cd tc
-          ls scripts/envs/* | head -40 || true
-          python3 -m pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
-          python3 -m pip install --quiet transformers safetensors gguf numpy huggingface_hub sentencepiece
-          python3 scripts/convert-whisper.py --help || true
+          mkdir -p "$TRANSCRIBE_MODELS_DIR"
+          uv run --project scripts/envs/whisper scripts/convert-whisper.py ../src-model --repo-id "${{ inputs.source }}" 2>&1 | tail -40
+          find "$TRANSCRIBE_MODELS_DIR" .. -maxdepth 4 -name '*.gguf' -newer ../src-model -print 2>/dev/null | head
+      - name: Quantize
+        run: |
+          cd tc
+          src=$(find "$TRANSCRIBE_MODELS_DIR" .. -maxdepth 4 -name '*.gguf' -newer ../src-model 2>/dev/null | head -1)
+          echo "source: $src"
+          mkdir -p ../out
+          stem="${{ inputs.slug }}"
+          ext="${src##*-}"
+          cp "$src" "../out/$stem-${ext}"
+          for q in Q8_0 Q5_K_M; do ./build/bin/transcribe-quantize "$src" "../out/$stem-$q.gguf" --quant $q; done
+          cd ../out && ls -la && sha256sum *.gguf | tee checksums.txt
+      - name: Upload
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          cat > out/README.md <<MD
+          ---
+          license: apache-2.0
+          base_model: ${{ inputs.source }}
+          base_model_relation: quantized
+          library_name: transcribe.cpp
+          pipeline_tag: automatic-speech-recognition
+          language:
+            - ar
+          tags: [gguf, transcribe.cpp, whisper, arabic, arabic-dialects]
+          ---
+          # ${{ inputs.slug }} (GGUF for transcribe.cpp)
+
+          GGUF conversion of [${{ inputs.source }}](https://huggingface.co/${{ inputs.source }}) (Apache-2.0) for transcribe.cpp, used by the Sayrika desktop app. Weights unchanged apart from quantization.
+          MD
+          python3 - <<PY
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          api.create_repo("${{ inputs.target }}", exist_ok=True)
+          api.upload_folder(folder_path="out", repo_id="${{ inputs.target }}")
+          print("uploaded")
+          PY
