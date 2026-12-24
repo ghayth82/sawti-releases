@@ -49,6 +49,13 @@ jobs:
           # embed step run.
           mkdir -p tools/ui/dist
           echo '<!doctype html><title>llama-server</title>' > tools/ui/dist/index.html
+          echo '{}' > tools/ui/dist/manifest.webmanifest
+          echo '' > tools/ui/dist/sw.js
+          echo '{}' > tools/ui/dist/build.json
+          echo '{}' > tools/ui/dist/version.json
+          echo '' > tools/ui/dist/bundle.placeholder.js
+          echo '' > tools/ui/dist/bundle.placeholder.css
+          echo '' > tools/ui/dist/workbox.placeholder.js
       - name: Build (Vulkan, any GPU vendor; CPU fallback inside)
         shell: bash
         run: |
@@ -87,6 +94,13 @@ jobs:
           # embed step run.
           mkdir -p tools/ui/dist
           echo '<!doctype html><title>llama-server</title>' > tools/ui/dist/index.html
+          echo '{}' > tools/ui/dist/manifest.webmanifest
+          echo '' > tools/ui/dist/sw.js
+          echo '{}' > tools/ui/dist/build.json
+          echo '{}' > tools/ui/dist/version.json
+          echo '' > tools/ui/dist/bundle.placeholder.js
+          echo '' > tools/ui/dist/bundle.placeholder.css
+          echo '' > tools/ui/dist/workbox.placeholder.js
       # Universal (arm64 + x86_64), so the helper tools built during the
       # build can run on the Intel runner; Sayrika uses it on Apple Silicon.
       - name: Build (Metal, universal)
