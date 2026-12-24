@@ -1,0 +1,111 @@
+name: Build Jais-ASR engine
+
+# Builds llama-server from the MBZUAI-IFM llama.cpp fork with the Jais-ASR
+# patch, for Sayrika's optional Arabic-dialect transcription engine, and
+# publishes the zips as the release "jais-engine-<n>". Run by hand only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag
+        required: true
+        default: jais-engine-1
+
+permissions:
+  contents: write
+
+env:
+  FORK: https://github.com/MBZUAI-IFM/llama.cpp.git
+  BRANCH: model/K2Horizon
+  COMMIT: 35999d101cf2233fc54f09c3c8d599da7303ce02
+  PATCH_URL: https://huggingface.co/GhaythMahadin/Jais-ASR-GGUF/resolve/main/llama.cpp-jais-asr.patch
+  PATCH_FALLBACK: https://huggingface.co/IFM/Jais-ASR-GGUF/resolve/main/llama.cpp-jais-asr.patch
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Vulkan SDK
+        uses: humbletim/install-vulkan-sdk@v1.2
+        with:
+          version: 1.4.309.0
+          cache: true
+      - name: Source and patch
+        shell: bash
+        run: |
+          git clone -b "$BRANCH" "$FORK" llama.cpp
+          cd llama.cpp
+          git checkout "$COMMIT"
+          curl -fsSL -o jais.patch "$PATCH_URL" || curl -fsSL -o jais.patch "$PATCH_FALLBACK"
+          git apply jais.patch
+      - name: Build (Vulkan, any GPU vendor; CPU fallback inside)
+        shell: bash
+        run: |
+          cd llama.cpp
+          cmake -B build -DGGML_VULKAN=ON -DLLAMA_CURL=OFF -DBUILD_SHARED_LIBS=ON -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON
+          cmake --build build --config Release -j 4 --target llama-server
+      - name: Package
+        shell: pwsh
+        run: |
+          $out = "jais-engine"
+          New-Item -ItemType Directory $out | Out-Null
+          Copy-Item llama.cpp/build/bin/Release/*.exe $out
+          Copy-Item llama.cpp/build/bin/Release/*.dll $out
+          Copy-Item llama.cpp/LICENSE $out/LICENSE-llama.cpp.txt
+          Compress-Archive -Path "$out/*" -DestinationPath jais-engine-windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: jais-engine-windows-x64.zip
+
+  macos:
+    # Built on the Intel pool (the Apple Silicon pool keeps not picking up
+    # jobs) and cross-compiled for Apple Silicon, where Metal is used.
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - name: Source and patch
+        run: |
+          git clone -b "$BRANCH" "$FORK" llama.cpp
+          cd llama.cpp
+          git checkout "$COMMIT"
+          curl -fsSL -o jais.patch "$PATCH_URL" || curl -fsSL -o jais.patch "$PATCH_FALLBACK"
+          git apply jais.patch
+      - name: Build (Metal, arm64)
+        run: |
+          cd llama.cpp
+          cmake -B build -DCMAKE_OSX_ARCHITECTURES=arm64 -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DGGML_NATIVE=OFF -DLLAMA_CURL=OFF -DBUILD_SHARED_LIBS=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON
+          cmake --build build --config Release -j 4 --target llama-server
+      - name: Package
+        run: |
+          mkdir jais-engine
+          cp llama.cpp/build/bin/llama-server jais-engine/
+          cp llama.cpp/LICENSE jais-engine/LICENSE-llama.cpp.txt
+          lipo -info jais-engine/llama-server
+          (cd jais-engine && zip -r ../jais-engine-macos-arm64.zip .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: jais-engine-macos-arm64.zip
+
+  release:
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum *.zip > checksums.txt && cat checksums.txt
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ inputs.tag }}" dist/* \
+            -R "${{ github.repository }}" \
+            --title "Jais-ASR engine (${{ inputs.tag }})" \
+            --notes "llama-server built from MBZUAI-IFM/llama.cpp ($COMMIT) with the Jais-ASR patch. Used by Sayrika's optional dialect engine. llama.cpp is MIT-licensed (LICENSE-llama.cpp.txt inside each zip)." \
+            --prerelease
