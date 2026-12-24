@@ -15,6 +15,10 @@ on:
         description: Hugging Face repo to create in the account
         required: true
         default: GhaythMahadin/whisper-small-arabic-dialectal-v2-gguf
+      base:
+        description: Base Whisper model the fine-tune was trained from (for missing processor files)
+        required: true
+        default: openai/whisper-small
       slug:
         description: File name stem
         required: true
@@ -39,9 +43,21 @@ jobs:
         run: |
           pip install --quiet huggingface_hub
           python3 -c "from huggingface_hub import snapshot_download as s; print(s('${{ inputs.source }}', local_dir='src-model'))"
+          # Some fine-tunes ship without the processor files; take them from the base model they were trained from.
+          python3 - <<'PY'
+          import os
+          from huggingface_hub import hf_hub_download
+          for f in ("preprocessor_config.json", "tokenizer.json", "tokenizer_config.json", "vocab.json", "merges.txt", "normalizer.json", "added_tokens.json", "special_tokens_map.json"):
+              if not os.path.exists(os.path.join("src-model", f)):
+                  try:
+                      hf_hub_download("${{ inputs.base }}", f, local_dir="src-model"); print("from base:", f)
+                  except Exception as e:
+                      print("not in base:", f, e)
+          PY
           ls -la src-model
       - name: Convert (F16 reference)
         run: |
+          set -o pipefail
           cd tc
           mkdir -p "$TRANSCRIBE_MODELS_DIR"
           uv run --project scripts/envs/whisper scripts/convert-whisper.py ../src-model --repo-id "${{ inputs.source }}" 2>&1 | tail -40
