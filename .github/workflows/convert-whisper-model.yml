@@ -35,3 +35,14 @@ jobs:
           ls docs/porting/families || true
           sed -n '1,120p' docs/porting/families/whisper.md || true
           grep -rl -i whisper scripts | head -20 || true
+          ls scripts/envs || true
+          sed -n '1,120p' scripts/convert-whisper.py
+          sed -n '1,60p' scripts/quantize-all.py || true
+      - uses: astral-sh/setup-uv@v6
+      - name: Converter help
+        run: |
+          cd tc
+          ls scripts/envs/* | head -40 || true
+          python3 -m pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+          python3 -m pip install --quiet transformers safetensors gguf numpy huggingface_hub sentencepiece
+          python3 scripts/convert-whisper.py --help || true
