@@ -27,11 +27,15 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
-      - name: Vulkan SDK
-        uses: humbletim/install-vulkan-sdk@v1.2
-        with:
-          version: 1.4.309.0
-          cache: true
+      - name: Vulkan SDK (as llama.cpp's own CI installs it)
+        shell: pwsh
+        env:
+          VULKAN_VERSION: 1.4.313.2
+        run: |
+          curl.exe -o "$env:RUNNER_TEMP/VulkanSDK-Installer.exe" -L "https://sdk.lunarg.com/sdk/download/$env:VULKAN_VERSION/windows/vulkansdk-windows-X64-$env:VULKAN_VERSION.exe"
+          & "$env:RUNNER_TEMP\VulkanSDK-Installer.exe" --accept-licenses --default-answer --confirm-command install
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=C:\VulkanSDK\$env:VULKAN_VERSION"
+          Add-Content $env:GITHUB_PATH "C:\VulkanSDK\$env:VULKAN_VERSION\bin"
       - name: Source and patch
         shell: bash
         run: |
@@ -73,10 +77,12 @@ jobs:
           git checkout "$COMMIT"
           curl -fsSL -o jais.patch "$PATCH_URL" || curl -fsSL -o jais.patch "$PATCH_FALLBACK"
           git apply jais.patch
-      - name: Build (Metal, arm64)
+      # Universal (arm64 + x86_64), so the helper tools built during the
+      # build can run on the Intel runner; Sayrika uses it on Apple Silicon.
+      - name: Build (Metal, universal)
         run: |
           cd llama.cpp
-          cmake -B build -DCMAKE_OSX_ARCHITECTURES=arm64 -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DGGML_NATIVE=OFF -DLLAMA_CURL=OFF -DBUILD_SHARED_LIBS=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON
+          cmake -B build "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DGGML_NATIVE=OFF -DLLAMA_CURL=OFF -DBUILD_SHARED_LIBS=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON
           cmake --build build --config Release -j 4 --target llama-server
       - name: Package
         run: |
