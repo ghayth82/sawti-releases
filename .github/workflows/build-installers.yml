@@ -204,7 +204,7 @@ jobs:
               echo
             fi
             cat <<'TABLE'
-          **صوتي (Sawti)** — تحويل الكلام إلى نص دون إنترنت.
+          **سيريكا (Sayrika)** — تحويل الكلام إلى نص دون إنترنت. الاسم الجديد لبرنامج «صوتي»، وأسماء الملفات بقيت كما هي حتى يعمل التحديث.
 
           | الملف | النظام |
           |---|---|
@@ -229,7 +229,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.v.outputs.version }}
-          name: "صوتي Sawti ${{ steps.v.outputs.version }}"
+          name: "سيريكا Sayrika ${{ steps.v.outputs.version }}"
           make_latest: true
           body_path: notes.md
           files: out/*
