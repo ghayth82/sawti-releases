@@ -28,7 +28,7 @@ jobs:
         shell: bash
         run: |
           WIN='{"name":"windows-x64","os":"windows-latest","target":"x86_64-pc-windows-msvc","args":"--bundles nsis"}'
-          ARM='{"name":"macos-apple-silicon","os":"macos-latest","target":"aarch64-apple-darwin","args":"--target aarch64-apple-darwin --bundles dmg"}'
+          ARM='{"name":"macos-apple-silicon","os":"macos-15-intel","target":"aarch64-apple-darwin","args":"--target aarch64-apple-darwin --bundles dmg"}'
           X64='{"name":"macos-intel","os":"macos-15-intel","target":"x86_64-apple-darwin","args":"--target x86_64-apple-darwin --bundles dmg"}'
           case "${{ inputs.platforms || 'all' }}" in
             windows) LIST="$WIN" ;;
